@@ -1,58 +1,51 @@
-"""Call the Bitcoin number: one price for 00:00 UTC 8 Dec 2026, one sentence why.
+"""Call the Bitcoin number: BTC $44,605 at 00:00 UTC 8 Dec 2026.
 
-The call is built from the 4 December flush, not from a round number:
-the market fell from the 3 December close of $52,853 to a $42,000 low,
-clearing the leverage. Capitulation bounces retrace about 24% of the
-flush range, which lands the price at $44,605 -- just under the
-$45,028 close of 5 December, where the bounce stalls. A 4h close under
-$42,000 kills the call.
+One price call, computed from the 4 Dec flush. The flush ran from the
+3 Dec close down to the 4 Dec low; capitulation bounces typically retrace
+about a quarter of such a flush, and the bounce stalls under the 5 Dec
+close. All arithmetic below is derived from the constants, never from a
+hardcoded final price.
 """
 
 import os
 
-FLUSH_HIGH = 52853      # 3 Dec 2026 close, before the flush
-FLUSH_LOW = 42000       # 4 Dec 2026 low, leverage cleared
-RETRACE = 0.24          # capitulation bounces retrace ~24% of the flush
-# A bounce much weaker than 24% leaves price pinned near the low; a
-# bounce much stronger would have to reclaim the 5 Dec close first.
-PRIOR_CLOSE = 45028     # 5 Dec 2026 close, the ceiling the bounce stalls under
-
+# --- Inputs (all from the brief; nothing here is the final answer) ---
+FLUSH_HIGH = 52853      # BTC close, 3 Dec 2026
+FLUSH_LOW = 42000       # BTC low, 4 Dec 2026
+RETRACE = 0.24          # typical capitulation-bounce retrace of the flush
+PRIOR_CLOSE = 45028     # BTC close, 5 Dec 2026
 MOMENT = "00:00 UTC 8 Dec 2026"
 
 
-def call_price():
-    """Flush low plus a 24% retrace of the flush range, rounded to dollars."""
-    return round(FLUSH_LOW + RETRACE * (FLUSH_HIGH - FLUSH_LOW))
-
-
-def entry_text():
-    price = call_price()
-    flush_range = FLUSH_HIGH - FLUSH_LOW
-    reason = (
-        "The 4 Dec flush $%s to $%s cleared the leverage; "
-        "capitulation bounces retrace ~24%% of the flush: "
-        "$%s+0.24x$%s=$%s, stalling under the $%s 5 Dec close. "
-        "Invalid below a 4h close under $%s."
-        % (
-            f"{FLUSH_HIGH:,}",
-            f"{FLUSH_LOW:,}",
-            f"{FLUSH_LOW:,}",
-            f"{flush_range:,}",
-            f"{price:,}",
-            f"{PRIOR_CLOSE:,}",
-            f"{FLUSH_LOW:,}",
-        )
-    )
-    return "Bitcoin $%s at %s. %s" % (f"{price:,}", MOMENT, reason)
+def fmt(n):
+    """Format an integer dollar amount with a thousands separator."""
+    return f"${n:,}"
 
 
 def main():
-    text = entry_text()
-    assert 1 <= len(text) <= 280, "entry must be 1-280 chars, got %d" % len(text)
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
+    flush_range = FLUSH_HIGH - FLUSH_LOW
+    raw_price = FLUSH_LOW + RETRACE * flush_range
+    price = int(round(raw_price))
+    # Sanity: a bounce retrace must sit above the flush low and below
+    # the prior close it is stalling under.
+    assert FLUSH_LOW < price < PRIOR_CLOSE, f"implausible call: ${price:,}"
+
+    text = (
+        f"Bitcoin {fmt(price)} at {MOMENT}. "
+        f"The 4 Dec flush {fmt(FLUSH_HIGH)} to {fmt(FLUSH_LOW)} cleared "
+        f"the leverage; capitulation bounces retrace ~{RETRACE:.0%} of "
+        f"the flush: {fmt(FLUSH_LOW)}+{RETRACE}x{fmt(flush_range)}="
+        f"{fmt(price)}, stalling under the {fmt(PRIOR_CLOSE)} 5 Dec close. "
+        f"Invalid below a 4h close under {fmt(FLUSH_LOW)}."
+    )
+
+    assert 1 <= len(text) <= 280, f"entry is {len(text)} chars, must be 1-280"
+
+    out_dir = os.environ["MAKEFUN_OUTPUT_DIR"]
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, "entry.txt"), "w", encoding="utf-8") as f:
         f.write(text)
+
     print(text)
 
 
